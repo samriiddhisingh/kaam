@@ -10,8 +10,8 @@ const previewHosts = (env?.VITE_PREVIEW_HOSTS ?? "")
   .filter(Boolean);
 
 export default defineConfig({
+  base: "/kaam/",
   plugins: [react()],
-  /kaam/
   server: {
     host: "0.0.0.0",
     port: 3001,
