@@ -35,8 +35,35 @@ export interface Backend {
 /* Local demo backend — persists to this browser, no server required.  */
 /* ------------------------------------------------------------------ */
 
+const SAMPLE_ID = /^(stu|cls|att|pay|act)-\d+$/;
+
+// Earlier sample workspaces shipped a dozen students. Drop those sample
+// records (keeping anything the tutor added) and top up with the single
+// sample student, once per browser.
+function withoutSampleRecords(data: AppData): AppData {
+  const students = data.students.filter((student) => !SAMPLE_ID.test(student.id));
+  const studentIds = new Set(students.map((student) => student.id));
+  return {
+    students,
+    classes: data.classes
+      .filter((classItem) => !SAMPLE_ID.test(classItem.id))
+      .map((classItem) => ({
+        ...classItem,
+        studentIds: classItem.studentIds.filter((id) => studentIds.has(id)),
+      })),
+    attendance: data.attendance.filter(
+      (record) => !SAMPLE_ID.test(record.id) && studentIds.has(record.studentId),
+    ),
+    payments: data.payments.filter(
+      (payment) => !SAMPLE_ID.test(payment.id) && studentIds.has(payment.studentId),
+    ),
+    activities: data.activities.filter((activity) => !SAMPLE_ID.test(activity.id)),
+  };
+}
+
 export function createLocalBackend(userId: string): Backend {
   const storageKey = `kaam.data.v1.${userId}`;
+  const seedStampKey = `kaam.seed.v2.${userId}`;
   let cache: AppData;
   cache = load();
 
@@ -45,13 +72,36 @@ export function createLocalBackend(userId: string): Backend {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as AppData;
-        if (parsed && Array.isArray(parsed.students)) return parsed;
+        if (parsed && Array.isArray(parsed.students)) {
+          if (localStorage.getItem(seedStampKey)) return parsed;
+          const existing = withoutSampleRecords(parsed);
+          const seed = seedData();
+          const merged: AppData = {
+            students: [...existing.students, ...seed.students],
+            classes: [...existing.classes, ...seed.classes],
+            attendance: [...existing.attendance, ...seed.attendance],
+            payments: [...existing.payments, ...seed.payments],
+            activities: [...existing.activities, ...seed.activities].slice(0, 60),
+          };
+          persist(merged);
+          try {
+            localStorage.setItem(seedStampKey, "1");
+          } catch {
+            // Storage may be unavailable; the trimmed workspace still loads.
+          }
+          return merged;
+        }
       }
     } catch {
       // Corrupt or unavailable storage: fall back to a fresh sample workspace.
     }
     const seeded = seedData();
     persist(seeded);
+    try {
+      localStorage.setItem(seedStampKey, "1");
+    } catch {
+      // Storage may be unavailable; the sample workspace still loads.
+    }
     return seeded;
   }
 
