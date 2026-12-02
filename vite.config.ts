@@ -10,7 +10,9 @@ const previewHosts = (env?.VITE_PREVIEW_HOSTS ?? "")
   .filter(Boolean);
 
 export default defineConfig({
-  base: "/kaam/",
+  // GitHub Pages serves the project site under /kaam/. Override locally with
+  // VITE_BASE (e.g. VITE_BASE=/ npm run dev) for root hosting.
+  base: env?.VITE_BASE ?? "/",
   plugins: [react()],
   server: {
     host: "0.0.0.0",
